@@ -60,6 +60,8 @@ C example:
      return r;
    }
 
+.. _loop-annotations:
+
 Loop Annotations
 ................................
 
