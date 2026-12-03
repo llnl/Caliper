@@ -84,13 +84,9 @@ WITH_PAPI_RDPMC
 WITH_ROCTX
   Build adapters to forward Caliper annotations to AMD's roctx annotation API.
 
-WITH_ROCTRACER
-  Enable support for ROCm/HIP performance analysis (runtime API profiling and
-  GPU activity tracing).
-
 WITH_ROCPROFILER
   Enable roctx adapters and support for ROCm/HIP performance analysis with the
-  rocprofiler-sdk API (available with ROCm 6.2 and higher).
+  rocprofiler-sdk API (available with ROCm 6.3 and higher).
 
 WITH_SAMPLER
   Enable time-based sampling on Linux.
@@ -101,10 +97,6 @@ WITH_TOOLS
 WITH_VTUNE
   Build adapters to forward Caliper annotations to Intel's VTune annotation API.
   Set Intel ITT API installation dir in ``ITT_PREFIX``.
-
-WITH_ARCH
-  Specify the architecture for which you are building to enable
-  architecture-specific functionality (e.g., topdown calculations).
 
 All options are off by default. On Linux, Gotcha is enabled by default.
 
@@ -123,11 +115,11 @@ with g++ could look like this: ::
 Using Caliper in CMake projects
 ................................
 
-Caliper creates a CMake package file (caliper-config.cmake) and
-installs it in <caliper-installation-dir>/lib64/cmake/caliper. The
+Caliper creates a CMake package file (``caliper-config.cmake``) and
+installs it in ``<caliper-installation-dir>/lib64/cmake/caliper``. The
 package file defines Caliper's include directories and exports targets
-for the Caliper libraries. Projects using CMake can use find_package()
-and target_link_libraries() to integrate Caliper as a dependency.
+for the Caliper libraries. Projects using CMake can use ``find_package()``
+and ``target_link_libraries()`` to integrate Caliper as a dependency.
 
 This example CMake code builds a program which depends on Caliper: ::
 
@@ -136,7 +128,7 @@ This example CMake code builds a program which depends on Caliper: ::
   target_link_libraries(MyExample PRIVATE caliper)
 
 When configuring the target program, point CMake to the desired
-Caliper installation with `caliper_DIR`: ::
+Caliper installation with ``caliper_DIR``: ::
 
   cmake -Dcaliper_DIR=<caliper-installation-dir>/share/cmake/caliper ..
 
@@ -177,11 +169,6 @@ with the given Caliper and spack build options.
 |                      |               |               |   x86 systems             |                    |
 |                      |               |               | - PAPI counter collection |                    |
 +----------------------+---------------+---------------+---------------------------+--------------------+
-| WITH_PAPI_RDPMC      | True          | not available | Topdown calculations      |                    | 
-|                      |               | yet           | based on different        |                    | 
-|                      |               |               | approaches to reading     |                    |
-|                      |               |               | counters in PAPI          |                    |
-+----------------------+---------------+---------------+---------------------------+--------------------+
 | WITH_LIBDW           | False         | +libdw        | - source.module,          | symbollookup       |
 |                      |               |               |   source.function,        |                    |
 |                      |               |               |   source.location         |                    |
@@ -220,21 +207,11 @@ with the given Caliper and spack build options.
 |                      |               |               | - Caliper-to-NVTX region  |                    |
 |                      |               |               |   forwarding              |                    |
 +----------------------+---------------+---------------+---------------------------+--------------------+
-| WITH_ROCTRACER       | False         | +rocm         | - rocm-activity-report,   | roctracer          |
-|                      |               |               |   rocm-activity-profile   |                    |
-|                      |               |               |   recipes                 |                    |
-|                      |               |               | - profile.hip             |                    |
-|                      |               |               |   rocm.gputime,           |                    |
-|                      |               |               |   rocm.memcpy recipe      |                    |
-|                      |               |               |   options                 |                    |
-|                      |               |               | - ROCm/HIP API profiling  |                    |
-|                      |               |               | - ROCm activity tracing   |                    |
-+----------------------+---------------+               +---------------------------+--------------------+
-| WITH_ROCTX           | False         |               | - roctx recipe            | roctx              |
+| WITH_ROCTX           | False         | +rocm         | - roctx recipe            | roctx              |
 |                      |               |               | - Caliper-to-ROCTX region |                    |
 |                      |               |               |   forwarding              |                    |
-+----------------------+---------------+---------------+---------------------------+--------------------+
-| WITH_ROCPROFILER     | False         | +rocprofiler  | - rocm-activity-report,   | rocprofiler, roctx |
++----------------------+---------------+               +---------------------------+--------------------+
+| WITH_ROCPROFILER     | False         |               | - rocm-activity-report,   | rocprofiler, roctx |
 |                      |               |               |   rocm-activity-profile,  |                    |
 |                      |               |               | - profile.hip,            |                    |
 |                      |               |               |   rocm.gputime,           |                    |
