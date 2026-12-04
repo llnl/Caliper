@@ -27,7 +27,10 @@ for example by setting it as an environment variable:
    $ export CALI_SERVICES_ENABLE=event,trace,recorder,timestamp
 
 Many services have additional configuration variables. See :doc:`services`
-for a complete list of available services and their configuration.
+for a complete list of available services and their configuration. You can
+also run  ``cali-query --help services`` to list the available services, and
+``cali-query --help <service name>`` to list the configuration variables for
+a service.
 
 Configuration files
 --------------------------------
@@ -110,8 +113,8 @@ These variables can only be set as environment variables.
    Set to "1" or "true" to activate the OpenMP tools interface in the OpenMP
    runtime. This is required for the ompt service. It is only necessary to set
    this if the OpenMP runtime is first initialized before the ompt service is
-   initialized, otherwise the `ompt` service will activate the OpenMP tools 
-   interface automatically. When set to "0" or "false" Caliper will not use 
+   initialized, otherwise the `ompt` service will activate the OpenMP tools
+   interface automatically. When set to "0" or "false" Caliper will not use
    the OpenMP tools interface. See :ref:`ompt <ompt-service>`
 
 .. envvar:: CALI_LOG_VERBOSITY
@@ -154,7 +157,7 @@ CALI_CHANNEL_CONFIG_CHECK
    Default: enabled (``true``)
 
 CALI_MEMORY_POOL_SIZE
-   Defines the size of the per-thread memory pool for region data in 
+   Defines the size of the per-thread memory pool for region data in
    bytes. This pool stores region names and the Caliper context tree.
 
    Default: 1048576 (1 MiB)

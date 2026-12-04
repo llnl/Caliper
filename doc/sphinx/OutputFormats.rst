@@ -99,8 +99,7 @@ input data, such as nested functions and regions.
 The attribute used to build the hierarchy can be given as an argument
 to the formatter (e.g. ``FORMAT tree(function)`` to use `function`). By
 default, the hierarchy is built from all attributes flagged as `NESTED`,
-which includes the default `function`, `loop`, and `region`
-annotations.
+which includes the default `loop` and `region` annotations.
 
 Example::
 

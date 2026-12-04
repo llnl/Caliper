@@ -1,8 +1,8 @@
 Region filtering
 =======================================
 
-For event-based measurement configurations like runtime-report or
-hatchet-region-profile, you can specify filters to limit measurements
+For event-based measurement configurations like `runtime-report` or
+`runtime-profile`, you can specify filters to limit measurements
 to certain regions using two ConfigManager options:
 
 include_regions
