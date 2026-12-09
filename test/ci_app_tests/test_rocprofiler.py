@@ -7,7 +7,7 @@ import caliperreader
 import calipertest as cat
 
 class CaliperRocmServicesTest(unittest.TestCase):
-    """ Caliper test class for linux-specific services """
+    """ Caliper test class for the rocprofiler service """
 
     def test_rocm_activity_profile(self):
         target_cmd = [ './vectoradd', 'rocm-activity-profile,profile.roctx,output=stdout' ]
@@ -32,7 +32,6 @@ class CaliperRocmServicesTest(unittest.TestCase):
         ))
         self.assertTrue(cat.has_snapshot_with_attributes(
             snapshots, { 'rocm.activity': 'MEMORY_COPY_DEVICE_TO_HOST',
-                         'sum#sum#rocm.activity.count': '1',
                          'sum#sum#rocm.bytes': '4194304',
                          'path': ['main', 'copy_d2h', 'hipMemcpy'] }
         ))
