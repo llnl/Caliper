@@ -352,15 +352,15 @@ More on configurations
 
 A configuration string for the ConfigManager API or the
 :envvar:`CALI_CONFIG` environment variable is a list of
-*configs* (like `runtime-report`) and *parameters*.
-Multiple configs can be specified, separated by comma.
+*recipe names* (like `runtime-report`) and *parameters*.
+Multiple recipes can be specified, separated by comma.
 
 Parameters can configure output options or enable additional functionality.
 They can be specified as a list of key-value pairs in parentheses
-after the config name, e.g. `runtime-report(output=report.txt,io.bytes)`. For
+after the recipe name, e.g. `runtime-report(output=report.txt,io.bytes)`. For
 boolean parameters, only the key needs to be added to enable it; for example,
 `io.bytes` is equal to `io.bytes=true`. You can also add parameters outside
-of parentheses; these apply to all configs.
+of parentheses; these apply to all of the selected recipes.
 
 In the example below, we enable the `mem.highwatermark` option in
 `runtime-report`. This adds the "Mem HWM MB" column that shows the maximum
@@ -824,12 +824,12 @@ pair.
 There can be multiple `metadata` entries in a Caliper config string, each
 with a list of name-value pairs or a file specification.
 
-Third-party tool support (NVidia NSight, Intel VTune)
+Third-party tool support
 -----------------------------------------------------
 
 Caliper provides bindings to export Caliper-annotated source code regions to
-third-party tools. Currently, Nvidia's NVTX API for the NVProf/NSight
-profilers and Intel's ITT API for Intel VTune Amplifier are supported.
+third-party tools. Currently, Caliper supports Nvidia NVTX, AMD roctx, and
+Intel's ITT API for Intel VTune Amplifier are supported.
 
 To use the NVTX forwarding, activate the "nvtx" Caliper config when
 recording data with nvprof or ncu, either with the :doc:envvar:`CALI_CONFIG`

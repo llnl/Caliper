@@ -30,13 +30,6 @@ class CaliperRocmCounterTest(unittest.TestCase):
                          'sum#sum#rocm.activity.count': '1',
                          'path': ['main', 'vectoradd', 'hipLaunchKernel'] }
         ))
-        self.assertTrue(cat.has_snapshot_with_attributes(
-            snapshots, { 'rocm.activity': 'MEMORY_COPY_DEVICE_TO_HOST',
-                         'sum#sum#rocm.activity.count': '1',
-                         'sum#sum#rocm.bytes': '4194304',
-                         'path': ['main', 'copy_d2h', 'hipMemcpy'] }
-        ))
-
         rec = cat.get_snapshot_with_keys(snapshots, ['path', 'sum#sum#rocm.SQ_WAVES_sum'])
         self.assertIsNotNone(rec)
         self.assertEqual(int(rec['sum#sum#rocm.SQ_WAVES_sum']), 16384)

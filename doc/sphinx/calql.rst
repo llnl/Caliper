@@ -19,8 +19,8 @@ table, sorted by time, is accomplished with the following statement:
 Quick reference
 --------------------------------
 
-This table contains a quick reference of all CalQL statements:
-
+The following table contains a quick reference of all CalQL statements.
+You can also run ``cali-query --help calql`` for a quick reference.
 ::
 
   LET <list>                   # Compute additional attributes in input records

@@ -1,4 +1,4 @@
-// Copyright (c) 2015-2022, Lawrence Livermore National Security, LLC.
+// Copyright (c) 2015-2026, Lawrence Livermore National Security, LLC.
 // See top-level LICENSE file for details.
 
 /// \file Caliper.cpp
@@ -175,8 +175,7 @@ struct cali::ChannelBody {
     ChannelBody(cali_id_t _id, const char* _name, const RuntimeConfig& cfg)
         : id(_id), name(_name), is_active(false), config(cfg)
     {
-        ConfigSet cali_cfg = config.from_spec(s_spec);
-        flush_on_exit = cali_cfg.get("flush_on_exit").to_bool();
+        flush_on_exit = config.from_spec(s_spec).get("flush_on_exit").to_bool();
     }
 
     ~ChannelBody()
@@ -372,18 +371,17 @@ struct Caliper::GlobalData {
         Log::fini();
     }
 
-    void parse_attribute_config(const ConfigSet& config)
+    void parse_attribute_config()
     {
+        auto config = RuntimeConfig::get_default_config().from_spec(s_spec);
         auto preset_cfg = config.get("attribute_properties").to_stringlist();
 
         for (const std::string& s : preset_cfg) {
             auto p = s.find_first_of('=');
-
             if (p == std::string::npos)
                 continue;
 
             int prop = cali_string2prop(s.substr(p + 1).c_str());
-
             attribute_prop_presets.insert(make_pair(s.substr(0, p), prop));
         }
 
@@ -400,8 +398,7 @@ struct Caliper::GlobalData {
     void init()
     {
         init_submodules();
-
-        parse_attribute_config(RuntimeConfig::get_default_config().from_spec(s_spec));
+        parse_attribute_config();
 
         if (Log::verbosity() >= 2)
             print_available_services(Log(2).stream() << "Available services: ") << std::endl;
@@ -412,7 +409,7 @@ struct Caliper::GlobalData {
         init_api_attributes(&c);
 
         thread_id_attr = c.create_attribute("cali.thread_id", CALI_TYPE_UINT,
-            CALI_ATTR_SCOPE_THREAD | CALI_ATTR_SKIP_EVENTS | CALI_ATTR_ASVALUE);
+            CALI_ATTR_SCOPE_THREAD | CALI_ATTR_SKIP_EVENTS | CALI_ATTR_UNALIGNED);
 
         c.set(thread_id_attr, cali_make_variant_from_uint(tObj.t_ptr->thread_id));
 
@@ -421,7 +418,7 @@ struct Caliper::GlobalData {
             Variant(CALIPER_VERSION)
         );
 
-        Log(1).stream() << "Initialized" << std::endl;
+        Log(1).stream() << "Caliper v" << CALIPER_VERSION << " initialized" << std::endl;
     }
 
     ThreadData* add_thread_data(ThreadData* t)
@@ -1426,6 +1423,7 @@ void Caliper::delete_channel(Channel& channel)
     if (it != sG->all_channels.end())
         sG->all_channels.erase(it);
 
+    channel.mP->is_active = false;
     channel.mP->events.finish_evt(this, &channel);
 }
 

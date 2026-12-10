@@ -70,7 +70,7 @@ if (CALIPER_HAVE_SAMPLER AND CALIPER_HAVE_LIBDW AND CALIPER_HAVE_LIBUNWIND)
     test_sampler.py)
 endif()
 
-if (CALIPER_HAVE_OMPT AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.9)
+if (CALIPER_HAVE_OMPT)
   find_package(OpenMP REQUIRED)
   add_executable(ci_test_openmp ci_test_openmp.cpp)
   target_link_libraries(ci_test_openmp caliper OpenMP::OpenMP_CXX)
@@ -95,6 +95,27 @@ if (CALIPER_HAVE_MPI)
     if (CALIPER_HAVE_TAU)
       list(APPEND PYTHON_SCRIPTS test_tau_service.py)
     endif()
+  endif()
+  if (RUN_MULTI_RANK_MPI_TESTS)
+    add_executable(ci_test_multi_rank_mpi
+      ci_test_multi_rank_mpi.cpp
+      ci_test_util.cpp)
+    set(calitest_mpi_include_dirs
+      ${MPI_CXX_INCLUDE_PATH}
+      ${CMAKE_CURRENT_SOURCE_DIR}/../../mpi/include)
+    target_include_directories(ci_test_multi_rank_mpi PRIVATE ${calitest_mpi_include_dirs})
+    target_link_libraries(ci_test_multi_rank_mpi caliper ${MPI_CXX_LIBRARIES})
+    add_test(
+      NAME
+        ci_test_multi_rank_mpi
+      COMMAND
+        ${MPIEXEC_EXECUTABLE}
+        ${MPIEXEC_NUMPROC_FLAG}
+          3
+        ${MPIEXEC_PREFLAGS}
+        ci_test_multi_rank_mpi
+        ${MPIEXEC_POSTFLAGS}
+    )
   endif()
 endif()
 
@@ -122,10 +143,6 @@ endif()
 
 if (WITH_PYTHON_BINDINGS)
   foreach(file ${CALIPER_CI_Python_TEST_APPS})
-    # add_custom_target(${file} ALL
-    #   COMMAND ${CMAKE_COMMAND} -E create_symlink
-    #     ${CMAKE_CURRENT_SOURCE_DIR}/${file}
-    #     ${CMAKE_CURRENT_BINARY_DIR}/${file})
     configure_file(
       ${CMAKE_CURRENT_SOURCE_DIR}/${file}
       ${CMAKE_CURRENT_BINARY_DIR}/${file}
@@ -152,7 +169,3 @@ add_custom_target(caliperreader_link ALL
     ${CMAKE_CURRENT_BINARY_DIR}/caliperreader)
 
 add_test(NAME CI_app_tests COMMAND ${CALI_PYTHON_EXECUTABLE} -B -m unittest discover -p "test_*.py")
-# if (WITH_PYTHON_BINDINGS)
-#   message(STATUS "Adding ${PYPATH_TESTING} to PYTHONPATH for CI_app_tests")
-#   set_tests_properties(CI_app_tests PROPERTIES ENVIRONMENT "PYTHONPATH=${PYPATH_TESTING}")
-# endif()

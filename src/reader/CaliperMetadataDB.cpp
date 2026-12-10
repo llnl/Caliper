@@ -88,7 +88,6 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
 
         for (const auto &t : bootstrap_type_nodes) {
             Node* node = new Node(t.id, 9, cali_make_variant_from_type(t.type));
-            m_root.append(node);
             m_nodes[t.id] = node;
             m_type_nodes[t.type] = node;
         }
@@ -96,7 +95,7 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
         m_nodes[ 8] = new Node( 8, 8, Variant("cali.attribute.name"));
         m_nodes[ 9] = new Node( 9, 8, Variant("cali.attribute.type"));
         m_nodes[10] = new Node(10, 8, Variant("cali.attribute.prop"));
-        
+
         m_type_nodes[CALI_TYPE_STRING]->append(m_nodes[ 8]);
         m_type_nodes[CALI_TYPE_TYPE  ]->append(m_nodes[ 9]);
         m_type_nodes[CALI_TYPE_INT   ]->append(m_nodes[10]);
@@ -109,7 +108,6 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
         // NOTE: We assume that m_node_lock is locked!
 
         Node* node = new Node(m_nodes.size(), attr_id, data);
-
         m_nodes.push_back(node);
 
         if (parent)
@@ -163,7 +161,26 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
         return ret;
     }
 
-    /// Merge node given by un-mapped node info from stream with given \a idmap into DB
+    Node* check_and_create_attribute_alias_nodes(const std::string& name, Node* parent)
+    {
+        //   Check if we have a unit/alias entry for an attribute named \a name and
+        // create the alias/unit nodes under it if none exist already (attribute
+        // nodes merged from other MPI ranks have them already).
+        auto unit_it = m_attr_units.find(name);
+        if (unit_it != m_attr_units.end() && Entry(parent).get(m_unit_attr).empty()) {
+            Variant v_unit(unit_it->second.c_str());
+            parent = get_or_create_node(m_unit_attr, v_unit, parent);
+        }
+        auto alias_it = m_attr_aliases.find(name);
+        if (alias_it != m_attr_aliases.end() && Entry(parent).get(m_alias_attr).empty()) {
+            Variant v_alias(alias_it->second.c_str());
+            parent = get_or_create_node(m_alias_attr, v_alias, parent);
+        }
+
+        return parent;
+    }
+
+    /// Merge node with already-mapped \a attr_id and \a prnt_id into DB
     /// If \a v_data is a string, it must already be in the string database!
     Node* merge_node(cali_id_t node_id, cali_id_t attr_id, cali_id_t prnt_id, const Variant& v_data)
     {
@@ -192,6 +209,10 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
             parent = m_nodes[prnt_id];
         }
 
+        // if this is an attribute node, check if we have a new alias for it
+        if (attr_id == Attribute::NAME_ATTR_ID)
+            parent = check_and_create_attribute_alias_nodes(v_data.to_string(), parent);
+
         Node* node     = nullptr;
         bool  new_node = false;
 
@@ -199,7 +220,6 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
             std::lock_guard<std::mutex> g(m_node_lock);
 
             node = parent->find_child_node(attr_id, v_data);
-
             if (!node) {
                 node     = create_node(attr_id, v_data, parent);
                 new_node = true;
@@ -208,8 +228,7 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
 
         if (new_node && node->attribute() == Attribute::NAME_ATTR_ID) {
             std::lock_guard<std::mutex> g(m_attribute_lock);
-
-            m_attributes.insert(std::make_pair(std::string(node->data().to_string()), node));
+            m_attributes.insert(std::make_pair(node->data().to_string(), node));
         }
 
         return node;
@@ -223,6 +242,11 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
         prnt_id = ::map_id(prnt_id, idmap);
 
         Node* node = merge_node(node_id, attr_id, prnt_id, v_data);
+
+        // The overload above returns null for an invalid node or parent id, both of
+        // which a truncated or corrupt .cali file can produce.
+        if (!node)
+            return nullptr;
 
         if (node_id != node->id())
             idmap.insert(std::make_pair(node_id, node->id()));
@@ -263,7 +287,7 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
         Variant v_data = node->data();
 
         if (v_data.type() == CALI_TYPE_STRING)
-            v_data = make_string_variant(static_cast<const char*>(v_data.data()), v_data.size());
+            v_data = make_string_variant(v_data.as_c_str(), v_data.size());
 
         return merge_node(node->id(), attr_node->id(), parent ? parent->id() : CALI_INV_ID, v_data);
     }
@@ -320,30 +344,32 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
         return ret;
     }
 
+    Node* get_or_create_node(const Attribute& attr, const Variant& data, Node* parent)
+    {
+        std::lock_guard<std::mutex> g(m_node_lock);
+
+        Node* node = parent->find_child_node(attr.id(), data);
+
+        if (!node) {
+            Variant v_value(data);
+
+            if (v_value.type() == CALI_TYPE_STRING)
+                v_value = make_string_variant(data.as_c_str(), data.size());
+
+            node = create_node(attr.id(), v_value, parent);
+        }
+
+        return node;
+    }
+
     Node* make_tree_entry(std::size_t n, const Attribute attr[], const Variant data[], Node* parent = 0)
     {
-        Node* node = nullptr;
-
-        if (!parent)
-            parent = &m_root;
-
-        std::lock_guard<std::mutex> g(m_node_lock);
+        Node* node = parent ? parent : &m_root;
 
         for (size_t i = 0; i < n; ++i) {
             if (attr[i].store_as_value())
                 continue;
-
-            Variant v_data(data[i]);
-
-            if (v_data.type() == CALI_TYPE_STRING)
-                v_data = make_string_variant(static_cast<const char*>(data[i].data()), data[i].size());
-
-            node = parent->find_child_node(attr[i].id(), v_data);
-
-            if (!node)
-                node = create_node(attr[i].id(), v_data, parent);
-
-            parent = node;
+            node = get_or_create_node(attr[i], data[i], node);
         }
 
         return node;
@@ -390,28 +416,16 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
 
         // --- Create attribute
 
-        Node* parent = m_type_nodes[type];
+        Node* node = m_type_nodes[type];
 
         if (meta > 0)
-            parent = make_tree_entry(meta, meta_attr, meta_data, parent);
+            node = make_tree_entry(meta, meta_attr, meta_data, node);
 
-        auto unit_it = m_attr_units.find(name);
-        if (unit_it != m_attr_units.end()) {
-            Variant v_unit(static_cast<const char*>(unit_it->second.c_str()));
-            parent = make_tree_entry(1, &m_unit_attr, &v_unit, parent);
-        }
-        auto alias_it = m_attr_aliases.find(name);
-        if (alias_it != m_attr_aliases.end()) {
-            Variant v_alias(static_cast<const char*>(alias_it->second.c_str()));
-            parent = make_tree_entry(1, &m_alias_attr, &v_alias, parent);
-        }
+        node = get_or_create_node(attribute(Attribute::PROP_ATTR_ID), Variant(prop), node);
+        node = check_and_create_attribute_alias_nodes(name, node);
+        node = get_or_create_node(attribute(Attribute::NAME_ATTR_ID), make_string_variant(name.data(), name.size()), node);
 
-        Attribute n_attr[2] = { attribute(Attribute::PROP_ATTR_ID), attribute(Attribute::NAME_ATTR_ID) };
-        Variant   n_data[2] = { Variant(prop), make_variant(CALI_TYPE_STRING, name) };
-
-        Node* node = make_tree_entry(2, n_attr, n_data, parent);
-
-        m_attributes.insert(std::make_pair(std::string(name), node));
+        m_attributes.insert(std::make_pair(name, node));
 
         return Attribute::make_attribute(node);
     }
@@ -454,12 +468,14 @@ struct CaliperMetadataDB::CaliperMetadataDBImpl {
                 != m_globals.end())
                 return;
 
-            auto it = std::find_if(m_globals.begin(), m_globals.end(), [](const Entry& e) { return e.is_reference(); });
+            auto it = std::find_if(m_globals.begin(), m_globals.end(), [](const Entry& e) {
+                    return e.is_reference();
+                });
 
             if (it == m_globals.end() || !attr.is_autocombineable())
-                m_globals.push_back(Entry(make_tree_entry(1, &attr, &value)));
+                m_globals.push_back(Entry(get_or_create_node(attr, value, &m_root)));
             else
-                *it = Entry(make_tree_entry(1, &attr, &value, it->node()));
+                *it = Entry(get_or_create_node(attr, value, it->node()));
         }
     }
 
@@ -525,7 +541,7 @@ Node* CaliperMetadataDB::merge_node(
 
     // if value is a string, find or insert it in string DB
     if (v_data.type() == CALI_TYPE_STRING)
-        v_data = mP->make_string_variant(static_cast<const char*>(value.data()), value.size());
+        v_data = mP->make_string_variant(value.as_c_str(), value.size());
 
     return mP->merge_node(node_id, attr_id, prnt_id, v_data, idmap);
 }

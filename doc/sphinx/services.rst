@@ -478,28 +478,6 @@ CUptiTrace records contain the following attributes:
 +---------------------------+--------------------------------------------------+
 
 
-Environment Information
---------------------------------
-
-The environment information (`env`) service collects runtime
-environment information at process startup and adds it to the Caliper
-context.
-
-Specifically, it collects
-
- * The process' command line (program name and arguments)
- * Machine type and hostname, and operating system type, release, and
-   version
- * Date and time of program start in text form
-
-Moreover, the environment information service can put any environment
-variable defined at program start on the Caliper blackboard.
-
-CALI_ENV_EXTRA=(variable1:variable2:...)
-   List of extra environment variables to import.
-
-   Default: empty
-
 .. _event-service:
 
 Event
@@ -768,6 +746,29 @@ Haswell):
    CALI_LIBPFM_PRECISE_IP=2
    CALI_LIBPFM_CONFIG1=100
    CALI_LIBPFM_SAMPLE_ATTRIBUTES=ip,time,tid,cpu,addr,weight
+
+.. _loop-monitor-services:
+
+Loop Monitor
+--------------------------------
+
+The `loop_monitor` service triggers snapshots at loop iteration boundaries.
+The target loops must be instrumented with Caliper loop annotation
+markers (see :ref:`loop-annotations`).
+
+There are two trigger modes: time-based and iteration count based. The
+time-based mode triggers snapshots after a configurable amount of time has
+passed (e.g., every 5 milliseconds). The iteration count based mode triggers
+snapshots every N iterations (e.g., every 10 iterations).
+
+CALI_LOOP_MONITOR_ITERATION_INTERVAL=0 (int)
+   Trigger snapshots every N iterations
+
+CALI_LOOP_MONITOR_TIME_INTERVAL=0.0 (double)
+   Trigger snapshots every t seconds
+
+CALI_LOOP_MONITOR_TARGET_LOOPS (string)
+   List of named loops to target. By default, any top-level loop is used.
 
 .. _mpi-service:
 
@@ -1250,13 +1251,13 @@ Only snapshots where ``phase=loop`` are selected (due to the filter
 configuration), and the ``function`` and ``time.duration`` attributes
 are printed, in ascending order of ``time.duration``.
 
-RocTracer
+RocProfiler
 --------------------------------
 
-The roctracer service records AMD ROCm/HIP activities and runtime
-API calls.
+The rocprofiler service records AMD ROCm/HIP activities and runtime
+API calls via the rocprofiler-sdk API.
 
-The roctracer activity records contain the following attributes:
+The rocprofiler activity records contain the following attributes:
 
 +--------------------------+------------------------------------------------+
 | rocm.activity            | Activity type (e.g., KernelExecution,          |
@@ -1279,31 +1280,31 @@ The roctracer activity records contain the following attributes:
 | rocm.host.duration       | Duration of host activities (if                |
 |                          | CALI_ROCTRACER_SNAPSHOT_DURATION is on)        |
 +--------------------------+------------------------------------------------+
+| rocm.<COUNTER_NAME>      | Value of performance counter COUNTER_NAME      |
++--------------------------+------------------------------------------------+
 
 Variables:
 
-CALI_ROCTRACER_TRACE_ACTIVITIES
-   Boolean. Enable activity tracing.
+CALI_ROCPROFILER_ENABLE_API_CALLBACKS=false (bool)
+   Enable HIP API interception callbacks
 
-   Default: true
+CALI_ROCPROFILER_ENABLE_MARKER_CALLBACKS=false (bool)
+   Enable roctx marker callbacks
 
-CALI_ROCTRACER_RECORD_KERNEL_NAMES
-   Boolean. Record kernel function names in activity records.
-   Increases overheads.
+CALI_ROCPROFILER_ENABLE_RCCL_CALLBACKS=false (bool)
+   Enable rccl callbacks
 
-   Default: false
+CALI_ROCPROFILER_ENABLE_ACTIVITY_TRACING=false (bool)
+   Enable ROCm GPU activity tracing
 
-CALI_ROCTRACER_SNAPSHOT_DURATION
-   Boolean. Record duration of CPU activities (e.g., instead of
-   using the timestamp service).
+CALI_ROCPROFILER_ENABLE_SNAPSHOT_TIMESTAMPS=false (bool)
+   Record host-side timestamps and durations with rocprofiler
 
-   Default: false
+CALI_ROCPROFILER_ENABLE_ALLOCATION_TRACING=false (bool)
+   Trace HIP memory allocations
 
-CALI_ROCTRACER_SNAPSHOT_TIMESTAMPS
-   Boolean. Record timestamps of CPU activities (e.g., instead of
-   using the timestamp service).
-
-   Default: false
+CALI_ROCPROFILER_COUNTERS (string)
+   List of performance counters to collect
 
 
 RocTX
@@ -1439,66 +1440,6 @@ Sysalloc
 The sysalloc service wraps `malloc`, `free`, `calloc`, and `realloc`
 memory allocation calls, and marks the allocated memory regions so
 they can be tracked with the alloc service.
-
-Textlog
---------------------------------
-
-The textlog service prints a text representation of snapshots to a configurable
-output stream. This can be used to print out a log of the program's
-progress at runtime.
-
-Currently, text log output can only be triggered by attribute update events.
-Therefore, the `event` service must be active as well.
-You can select which attribute updates trigger a text log output, define the
-output format, and set the output stream (stdout, stderr, or a file name).
-
-The following example prints a text log for the `phase` attribute of the
-test application with Caliper's auto-generated format string:
-
-.. code-block:: sh
-
-      $ export CALI_SERVICES_ENABLE=event:textlog:timestamp
-      $ export CALI_TEXTLOG_TRIGGER=phase
-      $ ./test/cali-basic
-      == CALIPER: Registered event trigger service
-      == CALIPER: Registered timestamp service
-      == CALIPER: Registered text log service
-      == CALIPER: Initialized
-      phase=main/init                                                       21
-      phase=main/loop                                                       84
-      phase=main                                                            219
-      == CALIPER: Finished
-
-
-CALI_TEXTLOG_TRIGGER
-   Select attributes which trigger a text log output. Note that the `event`
-   service must be active in order to trigger snapshots in the first place,
-   and the attributes selected here must be in the list of attributes that
-   trigger snapshots (defined by `CALI_EVENT_TRIGGER`).
-
-CALI_TEXTLOG_FORMATSTRING
-   Define what to print. The formatstring can contain fields, denoted by
-   ``%attribute_name%``, which prints the value of an attribute. Optionally,
-   a field can contain a width specification, denoted by ``[width]``, to set
-   the minimum width of a field. Any other text is printed verbatim.
-   For example, ``Phase: %[32]app.phase% %[6]time.phase.duration%`` writes
-   log strings with two fields: the value of the `app.phase` attribute with
-   a minimum width of 40 characters, and the value of  `time.phase.duration`
-   attribute with a minimum width of 6 characters, respectively. A resulting
-   log entry might look like this:
-
-   .. code-block:: sh
-
-      Phase: main/loop                       7018
-
-   Default: empty; Caliper will automatically create a format string based on
-   the selected trigger attributes.
-
-CALI_TEXTLOG_FILENAME
-   File name for the text log. May be set to ``stdout`` or ``stderr``
-   to print to the standard output or error streams, respectively.
-
-   Default: stdout
 
 .. _timer-service:
 
