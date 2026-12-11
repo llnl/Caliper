@@ -301,7 +301,7 @@ then
     then
         run_section "buildcache_push" "Push dependencies to buildcache" "collapsed" \
           "Pushing dependencies to gitlab registry failed" \
-          ${spack_cmd} -D ${spack_env_path} buildcache push --only dependencies gitlab_ci
+          ${spack_cmd} -D ${spack_env_path} buildcache push --only dependencies --allow-missing gitlab_ci
     fi
 
     section_end
