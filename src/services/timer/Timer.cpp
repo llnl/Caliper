@@ -42,6 +42,7 @@ class TimerService
     using clock = std::chrono::steady_clock;
 
     std::chrono::time_point<clock> tstart;
+    uint64_t base_offset; // offset between channel starttime to timer service start
 
     Attribute timeoffs_attr;
     Attribute timerinfo_attr;
@@ -83,7 +84,7 @@ class TimerService
         auto     now  = clock::now();
         uint64_t nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(now - tstart).count();
 
-        rec.append(offset_attr, Variant(nsec));
+        rec.append(offset_attr, cali_make_variant_from_uint(nsec + base_offset));
 
         TimerInfo* ti = acquire_timerinfo(c);
 
@@ -143,7 +144,39 @@ class TimerService
                             << " inclusive time stack errors!" << std::endl;
     }
 
-    TimerService(Caliper* c, Channel* chn) : tstart(clock::now())
+    void calc_time_offset(Caliper* c, Channel* channel)
+    {
+        const auto t = std::chrono::system_clock::now();
+        tstart = clock::now();
+
+        auto d_sec = std::chrono::duration_cast<std::chrono::seconds>(t.time_since_epoch());
+        auto d_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>((t - d_sec).time_since_epoch());
+
+        auto e_start_sec = c->get(channel->body(), c->get_attribute("starttime.sec"));
+        auto e_start_nsec = c->get(channel->body(), c->get_attribute("starttime.nsec"));
+
+        if (e_start_sec.empty() || e_start_nsec.empty()) {
+            base_offset = 0;
+        } else {
+            uint64_t start_sec = e_start_sec.value().as_uint();
+            uint64_t start_nsec = e_start_nsec.value().as_uint();
+
+            uint64_t sec = d_sec.count();
+            uint64_t nsec = d_nsec.count();
+
+            if (sec > start_sec) {
+                base_offset = nsec + (1000000000ull - start_nsec) + (1000000000ull * ((sec - start_sec) - 1));
+            } else {
+                base_offset = nsec - start_nsec;
+            }
+        }
+
+        if (Log::verbosity() >= 2) {
+            Log(2).stream() << channel->name() << ": timer: base_offset = " << base_offset << std::endl;
+        }
+    }
+
+    TimerService(Caliper* c, Channel* chn)
     {
         ConfigSet config          = chn->config().from_spec(s_spec);
         record_inclusive_duration = config.get("inclusive_duration").to_bool();
@@ -180,6 +213,8 @@ class TimerService
             CALI_TYPE_PTR,
             CALI_ATTR_ASVALUE | CALI_ATTR_SCOPE_THREAD | CALI_ATTR_SKIP_EVENTS | CALI_ATTR_HIDDEN
         );
+
+        calc_time_offset(c, chn);
     }
 
     ~TimerService()
