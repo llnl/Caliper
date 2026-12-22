@@ -46,7 +46,7 @@ public:
 
     inline bool matches(size_t N, const char* key)
     {
-        if (it_ + N < end_) {
+        if (static_cast<size_t>(end_ - it_) >= N) {
             if (std::equal(it_, it_ + N, key)) {
                 it_ += N;
                 return true;
