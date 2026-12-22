@@ -1,8 +1,11 @@
 #include "caliper/common/Variant.h"
 
+#include "../util/format_util.hpp"
+
 #include "gtest/gtest.h"
 
 #include <cstring>
+#include <sstream>
 
 using namespace cali;
 
@@ -310,4 +313,30 @@ TEST(Variant_Test, PlusEq)
     v_e += v_i;
     EXPECT_EQ(v_e.type(), CALI_TYPE_DOUBLE);
     EXPECT_EQ(v_e.to_double(), 84.42);
+}
+
+TEST(Variant_Test, WriteCaliKeepsUtf8)
+{
+    // "café_über=1,x" followed by a tab and a newline, in UTF-8
+    const char* str = "caf\303\251_\303\274ber=1,x\t\n";
+
+    {
+        std::ostringstream os;
+        Variant(CALI_TYPE_STRING, str, strlen(str)).write_cali(os);
+        EXPECT_EQ(os.str(), std::string("caf\303\251_\303\274ber\\=1\\,x\\n"));
+    }
+    {
+        std::ostringstream os;
+        util::write_cali_esc_string(os, std::string(str));
+        EXPECT_EQ(os.str(), std::string("caf\303\251_\303\274ber\\=1\\,x\\n"));
+    }
+}
+
+TEST(Variant_Test, WriteJsonKeepsUtf8)
+{
+    const char* str = "caf\303\251 \"\303\274ber\"\t\n";
+
+    std::ostringstream os;
+    util::write_json_esc_string(os, std::string(str));
+    EXPECT_EQ(os.str(), std::string("caf\303\251 \\\"\303\274ber\\\"\\n"));
 }
