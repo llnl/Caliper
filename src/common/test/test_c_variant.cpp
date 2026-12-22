@@ -2,6 +2,7 @@
 
 #include "gtest/gtest.h"
 
+#include <cstdint>
 #include <cstring>
 
 //
@@ -253,6 +254,24 @@ TEST(C_Variant_Test, Compare)
 
     EXPECT_EQ(cali_variant_compare(v_usr_l, v_usr_l), 0);
     EXPECT_NE(cali_variant_compare(v_usr_s, v_usr_l), 0);
+}
+
+TEST(C_Variant_Test, CompareLargeInt64)
+{
+    // differences that don't fit into an int must not be truncated
+    cali_variant_t v_one  = cali_make_variant_from_int64(1);
+    cali_variant_t v_2p32 = cali_make_variant_from_int64(4294967296LL + 1); // diff is exactly 2^32
+    cali_variant_t v_3g   = cali_make_variant_from_int64(3000000000LL);     // diff wraps to negative int
+    cali_variant_t v_min  = cali_make_variant_from_int64(INT64_MIN);
+    cali_variant_t v_max  = cali_make_variant_from_int64(INT64_MAX);
+
+    EXPECT_GT(cali_variant_compare(v_2p32, v_one), 0);
+    EXPECT_LT(cali_variant_compare(v_one, v_2p32), 0);
+    EXPECT_GT(cali_variant_compare(v_3g, v_one), 0);
+    EXPECT_LT(cali_variant_compare(v_one, v_3g), 0);
+    EXPECT_GT(cali_variant_compare(v_max, v_min), 0);
+    EXPECT_LT(cali_variant_compare(v_min, v_max), 0);
+    EXPECT_EQ(cali_variant_compare(v_3g, v_3g), 0);
 }
 
 //
