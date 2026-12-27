@@ -107,6 +107,35 @@ inline int apply_to_matching_entries(CaliperMetadataAccessInterface& db, Aggrega
     return count;
 }
 
+// Like apply_to_matching_entries(), but applies F to at most one entry of the
+// derived attribute. Ratio kernels that share an operand (e.g. ratio(a,b) and
+// ratio(a,c)) each write the same "sr.sum#a" entry into a result record. When
+// such a record is aggregated again (cross-process aggregation, mpi-caliquery),
+// these entries are copies of the same sum and must only be counted once.
+inline int apply_to_matching_entries_once(CaliperMetadataAccessInterface& db, AggregationAttributeManager& attr, const std::vector<Entry>& rec, std::function<void(const Entry&)> F)
+{
+    if (!attr.derived_attr(db))
+        return 0;
+
+    cali_id_t tgt_attr_id = attr.target_attr(db).id();
+    cali_id_t drv_attr_id = attr.derived_attr(db).id();
+
+    int  count       = 0;
+    bool derived_hit = false;
+
+    for (const Entry& e : rec)
+        if (e.node()->id() == tgt_attr_id) {
+            F(e);
+            ++count;
+        } else if (e.node()->id() == drv_attr_id && !derived_hit) {
+            F(e);
+            ++count;
+            derived_hit = true;
+        }
+
+    return count;
+}
+
 class AggregateKernelConfig;
 
 class AggregateKernel
@@ -580,8 +609,8 @@ public:
     int aggregate(CaliperMetadataAccessInterface& db, const EntryList& rec) override
     {
         int count = 0;
-        count += apply_to_matching_entries(db, m_config->m_tgt1, rec, [this](const Entry& e){ m_sum1 += e.value(); });
-        count += apply_to_matching_entries(db, m_config->m_tgt2, rec, [this](const Entry& e){ m_sum2 += e.value(); });
+        count += apply_to_matching_entries_once(db, m_config->m_tgt1, rec, [this](const Entry& e){ m_sum1 += e.value(); });
+        count += apply_to_matching_entries_once(db, m_config->m_tgt2, rec, [this](const Entry& e){ m_sum2 += e.value(); });
         return count;
     }
 
