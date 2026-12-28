@@ -3,12 +3,29 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
+from io import StringIO
 import unittest
 
 import caliperreader as cr
 
 class CaliperReaderBasic(unittest.TestCase):
     """ Basic test cases for the Caliper reader """
+
+    def test_trailing_string_values(self):
+        stream = StringIO(
+            '__rec=node,id=12,attr=10,data=64,parent=3\n'
+            '__rec=node,id=13,attr=8,data=label,parent=12\n'
+            '__rec=node,id=14,attr=8,data=unit,parent=12\n'
+            '__rec=ctx,attr=13=14,data=a\\,b=\r\n'
+            '__rec=ctx,attr=13,data=  padded  \n'
+            '__rec=globals,attr=14,data='
+        )
+        reader = cr.CaliperReader()
+        reader.read(stream)
+
+        self.assertEqual(reader.records, [{'label': 'a,b', 'unit': ''},
+                                          {'label': '  padded  '}])
+        self.assertEqual(reader.globals, {'unit': ''})
 
     def test_reader_class(self):
         r = cr.CaliperReader()

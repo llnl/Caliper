@@ -129,7 +129,7 @@ def _read_cali_record(line):
     entry   = []
     string  = ""
 
-    iterator = iter(line.strip())
+    iterator = iter(line.lstrip().rstrip('\r\n'))
 
     for c in iterator:
         if c == '\\':
@@ -149,7 +149,8 @@ def _read_cali_record(line):
         else:
             string += c
 
-    if len(string) > 0:
+    # A trailing '=' ends the entry with an empty value.
+    if entry or string:
         entry.append(string)
         result[entry[0]] = entry[1:]
 
