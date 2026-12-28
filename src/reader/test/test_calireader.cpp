@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <sstream>
+#include <vector>
 
 using namespace cali;
 
@@ -73,4 +74,41 @@ TEST(CaliReader, BasicRead)
     auto globals = db.get_globals();
 
     EXPECT_FALSE(globals.empty());
+}
+
+TEST(CaliReader, EmptyValueAtEndOfRecord)
+{
+    // An empty string value is written as "data=" at the very end of the line
+    const char* txt =
+        "__rec=node,id=95,attr=10,data=21,parent=3\n"
+        "__rec=node,id=96,attr=8,data=s,parent=95\n"
+        "__rec=ctx,attr=96,data=\n"
+        "__rec=ctx,attr=96,data=y\n";
+
+    CaliperMetadataDB db;
+    CaliReader        reader;
+
+    std::istringstream is(txt);
+
+    std::vector<EntryList> recs;
+
+    NodeProcessFn node_proc = [](CaliperMetadataAccessInterface&, const Node*) {
+    };
+    SnapshotProcessFn snap_proc = [&recs](CaliperMetadataAccessInterface&, const EntryList& rec) {
+        recs.push_back(rec);
+    };
+
+    reader.read(is, db, node_proc, snap_proc);
+
+    EXPECT_FALSE(reader.error()) << reader.error_msg();
+
+    Attribute attr = db.get_attribute("s");
+    ASSERT_TRUE(attr);
+
+    ASSERT_EQ(recs.size(), 2u);
+    ASSERT_EQ(recs[0].size(), 1u);
+    EXPECT_EQ(recs[0][0].attribute(), attr.id());
+    EXPECT_EQ(recs[0][0].value().to_string(), std::string());
+    ASSERT_EQ(recs[1].size(), 1u);
+    EXPECT_EQ(recs[1][0].value().to_string(), std::string("y"));
 }
