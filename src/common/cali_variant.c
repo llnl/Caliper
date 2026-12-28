@@ -472,7 +472,8 @@ int cali_variant_compare(cali_variant_t lhs, cali_variant_t rhs)
                 return (cmp ? cmp : (lhssize - rhssize));
             }
         case CALI_TYPE_INT:
-            return lhs.value.v_int - rhs.value.v_int;
+            /* don't return the difference: it can overflow or be truncated to int */
+            return (lhs.value.v_int < rhs.value.v_int ? -1 : (lhs.value.v_int > rhs.value.v_int ? 1 : 0));
         case CALI_TYPE_ADDR:
         case CALI_TYPE_UINT:
             {
