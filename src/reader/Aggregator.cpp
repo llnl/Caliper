@@ -68,11 +68,13 @@ class AggregationAttributeManager
     std::string m_prefix;
     Attribute   m_target_attr;
     Attribute   m_derived_attr;
-    int         m_prop;
+    int         m_prop { 0 } ;
 
     static const int s_prop { CALI_ATTR_ASVALUE | CALI_ATTR_AGGREGATABLE | CALI_ATTR_SKIP_EVENTS };
 
 public:
+
+    AggregationAttributeManager() { }
 
     AggregationAttributeManager(const std::string& name, const std::string& prefix, int prop = 0)
         : m_name { name }, m_prefix { prefix }, m_prop { prop } { }
@@ -552,14 +554,22 @@ public:
         AggregateKernel* make_kernel() override { return new ScaledRatioKernel(this); }
 
         Config(const std::vector<std::string>& cfg, bool is_inclusive)
-            : m_tgt1 { cfg[0], is_inclusive ? "isr.sum#" : "sr.sum#", CALI_ATTR_HIDDEN }
-            , m_tgt2 { cfg[1], is_inclusive ? "isr.sum#" : "sr.sum#", CALI_ATTR_HIDDEN }
-            , m_ratio_attr { std::string(is_inclusive ? "iratio#" : "ratio#")+cfg[0]+"/"+cfg[1], CALI_TYPE_DOUBLE }
+            : m_ratio_attr { std::string(is_inclusive ? "iratio#" : "ratio#")+cfg[0]+"/"+cfg[1], CALI_TYPE_DOUBLE }
             , m_scale { 1.0 }
             , m_inclusive { is_inclusive }
         {
-            if (cfg.size() > 2)
+            std::string prefix = is_inclusive ? "isr.sum." : "sr.sum.";
+            prefix.append(cfg[0]);
+            prefix.append("_");
+            prefix.append(cfg[1]);
+            if (cfg.size() > 2) {
+                prefix.append("_");
+                prefix.append(cfg[2]);
                 m_scale = std::stod(cfg[2]);
+            }
+            prefix.append("#");
+            m_tgt1 = AggregationAttributeManager(cfg[0], prefix, CALI_ATTR_HIDDEN);
+            m_tgt2 = AggregationAttributeManager(cfg[1], prefix, CALI_ATTR_HIDDEN);
         }
 
         static AggregateKernelConfig* create(const std::vector<std::string>& cfg)
