@@ -841,6 +841,62 @@ TEST(AggregatorTest, ScaledCountKernel)
     EXPECT_DOUBLE_EQ(dict[attr_scale.id()].value().to_double(), 5.0);
 }
 
+TEST(AggregatorTest, RatioKernelsWithSharedOperandReaggregate)
+{
+    // Two ratio ops that share an operand both emit the same sr.sum# entry.
+    // Feeding the aggregated records into a second aggregator with the same
+    // spec (as collective_flush() and mpi-caliquery do) must not count it twice.
+
+    CaliperMetadataDB db;
+    IdMap             idmap;
+
+    Attribute a_attr = db.create_attribute("a", CALI_TYPE_DOUBLE, CALI_ATTR_ASVALUE);
+    Attribute b_attr = db.create_attribute("b", CALI_TYPE_DOUBLE, CALI_ATTR_ASVALUE);
+    Attribute c_attr = db.create_attribute("c", CALI_TYPE_DOUBLE, CALI_ATTR_ASVALUE);
+
+    QuerySpec spec;
+
+    spec.groupby.selection = QuerySpec::SelectionList<std::string>::None;
+
+    spec.aggregate.selection = QuerySpec::SelectionList<QuerySpec::AggregationOp>::List;
+    spec.aggregate.list.push_back(::make_op("ratio", "a", "b"));
+    spec.aggregate.list.push_back(::make_op("ratio", "a", "c"));
+    spec.aggregate.list.push_back(::make_op("inclusive_ratio", "a", "b"));
+    spec.aggregate.list.push_back(::make_op("inclusive_ratio", "a", "c"));
+
+    Aggregator local_agg(spec);
+
+    Variant   v[6]     = { Variant(1.0), Variant(1.0), Variant(1.0), Variant(3.0), Variant(4.0), Variant(7.0) };
+    cali_id_t attrs[3] = { a_attr.id(), b_attr.id(), c_attr.id() };
+
+    local_agg.add(db, db.merge_snapshot(0, nullptr, 3, attrs, v + 0, idmap));
+    local_agg.add(db, db.merge_snapshot(0, nullptr, 3, attrs, v + 3, idmap));
+
+    Aggregator cross_agg(spec);
+
+    local_agg.flush(db, [&cross_agg](CaliperMetadataAccessInterface& db, const EntryList& list) {
+        cross_agg.add(db, list);
+    });
+
+    std::vector<EntryList> resdb;
+
+    cross_agg.flush(db, [&resdb](CaliperMetadataAccessInterface&, const EntryList& list) { resdb.push_back(list); });
+
+    ASSERT_EQ(resdb.size(), 1);
+
+    auto dict = make_dict_from_entrylist(resdb.front());
+
+    // a = 4, b = 5, c = 8
+    const char* names[] = { "ratio#a/b", "ratio#a/c", "iratio#a/b", "iratio#a/c" };
+    double expected[]   = { 0.8, 0.5, 0.8, 0.5 };
+
+    for (int i = 0; i < 4; ++i) {
+        Attribute attr = db.get_attribute(names[i]);
+        ASSERT_TRUE(attr) << names[i];
+        EXPECT_DOUBLE_EQ(dict[attr.id()].value().to_double(), expected[i]) << names[i];
+    }
+}
+
 TEST(AggregatorTest, AnyKernel)
 {
     CaliperMetadataDB db;
