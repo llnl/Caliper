@@ -94,7 +94,8 @@ public:
     }
 };
 
-inline int apply_to_matching_entries(CaliperMetadataAccessInterface& db, AggregationAttributeManager& attr, const std::vector<Entry>& rec, std::function<void(const Entry&)> F)
+template<typename F>
+int apply_to_matching_entries(CaliperMetadataAccessInterface& db, AggregationAttributeManager& attr, const std::vector<Entry>& rec, F op)
 {
     if (!attr.derived_attr(db))
         return 0;
@@ -103,7 +104,7 @@ inline int apply_to_matching_entries(CaliperMetadataAccessInterface& db, Aggrega
     int count = 0;
     for (const Entry& e : rec)
         if (e.node()->id() == tgt_attr_id || e.node()->id() == drv_attr_id) {
-            F(e);
+            op(e);
             ++count;
         }
     return count;
@@ -251,18 +252,16 @@ public:
 
     class Config : public AggregateKernelConfig
     {
-        AggregationAttributeManager m_attr_mgr;
+        AggregationAttributeManager m_sum_attr;
         bool m_is_inclusive;
 
     public:
-
-        AggregationAttributeManager& attr() { return m_attr_mgr; }
 
         bool is_inclusive() const override { return m_is_inclusive; }
         AggregateKernel* make_kernel() override { return new SumKernel(this); }
 
         Config(const std::string& target_name, bool is_inclusive) :
-            m_attr_mgr { target_name, is_inclusive ? "inclusive#" : "sum#" },
+            m_sum_attr { target_name, is_inclusive ? "inclusive#" : "sum#" },
             m_is_inclusive { is_inclusive }
         { }
 
@@ -275,19 +274,21 @@ public:
         {
             return new Config(cfg.front(), true);
         }
+
+        friend class SumKernel;
     };
 
     SumKernel(Config* config) : m_config(config) {}
 
     int aggregate(CaliperMetadataAccessInterface& db, const EntryList& rec) override
     {
-        return apply_to_matching_entries(db, m_config->attr(), rec, [this](const Entry& e){ m_sum += e.value(); });
+        return apply_to_matching_entries(db, m_config->m_sum_attr, rec, [this](const Entry& e){ m_sum += e.value(); });
     }
 
     void append_result(CaliperMetadataAccessInterface& db, EntryList& rec) override
     {
         if (m_sum)
-            rec.push_back(Entry(m_config->attr().derived_attr(db), m_sum));
+            rec.push_back(Entry(m_config->m_sum_attr.derived_attr(db), m_sum));
     }
 
 private:
@@ -310,11 +311,6 @@ public:
 
     public:
 
-        AggregationAttributeManager& sum_attr() { return m_sum_attr; }
-        Attribute result_attr(CaliperMetadataAccessInterface& db) { return m_res_attr.get(db); }
-
-        double get_scale() const { return m_scale; }
-
         bool is_inclusive() const override { return m_inclusive; }
         AggregateKernel* make_kernel() override { return new ScaledSumKernel(this); }
 
@@ -334,20 +330,22 @@ public:
         {
             return new Config(cfg, true);
         }
+
+        friend class ScaledSumKernel;
     };
 
     ScaledSumKernel(Config* config) : m_config(config) {}
 
     int aggregate(CaliperMetadataAccessInterface& db, const EntryList& rec) override
     {
-        return apply_to_matching_entries(db, m_config->sum_attr(), rec, [this](const Entry& e){ m_sum += e.value(); });
+        return apply_to_matching_entries(db, m_config->m_sum_attr, rec, [this](const Entry& e){ m_sum += e.value(); });
     }
 
     void append_result(CaliperMetadataAccessInterface& db, EntryList& rec) override
     {
         if (m_sum) {
-            rec.push_back(Entry(m_config->sum_attr().derived_attr(db), Variant(m_sum)));
-            rec.push_back(Entry(m_config->result_attr(db), Variant(m_config->get_scale() * m_sum.to_double())));
+            rec.push_back(Entry(m_config->m_sum_attr.derived_attr(db), m_sum));
+            rec.push_back(Entry(m_config->m_res_attr.get(db), Variant(m_config->m_scale * m_sum.to_double())));
         }
     }
 
@@ -548,8 +546,6 @@ public:
 
     public:
 
-        double get_scale() const { return m_scale; }
-
         bool is_inclusive() const override { return m_inclusive; }
         AggregateKernel* make_kernel() override { return new ScaledRatioKernel(this); }
 
@@ -603,7 +599,7 @@ public:
             rec.push_back(Entry(m_config->m_tgt2.derived_attr(db), m_sum2));
             if (m_sum1)
                 rec.push_back(
-                    Entry(m_config->m_ratio_attr.get(db), Variant(m_config->get_scale() * m_sum1.to_double() / m_sum2.to_double()))
+                    Entry(m_config->m_ratio_attr.get(db), Variant(m_config->m_scale * m_sum1.to_double() / m_sum2.to_double()))
                 );
         }
     }
@@ -634,17 +630,7 @@ public:
 
     public:
 
-        AggregationAttributeManager& sum_attr() { return m_sum_attr; }
-        Attribute result_attr(CaliperMetadataAccessInterface& db) { return m_result_attr.get(db); }
-
         AggregateKernel* make_kernel() override { return new PercentTotalKernel(this); }
-
-        void add(Variant val)
-        {
-            m_total += val;
-        }
-
-        double get_total() { return m_total.to_double(); }
 
         bool is_inclusive() const override { return m_is_inclusive; }
 
@@ -663,30 +649,32 @@ public:
         {
             return new Config(cfg.front(), true);
         }
+
+        friend class PercentTotalKernel;
     };
 
     PercentTotalKernel(Config* config) : m_config(config) {}
 
     int aggregate(CaliperMetadataAccessInterface& db, const EntryList& rec) override
     {
-        return apply_to_matching_entries(db, m_config->sum_attr(), rec, [this](const Entry& e){
+        return apply_to_matching_entries(db, m_config->m_sum_attr, rec, [this](const Entry& e){
                 m_sum += e.value();
                 m_isum += e.value();
-                m_config->add(e.value());
+                m_config->m_total += e.value();
             });
     }
 
     void parent_aggregate(CaliperMetadataAccessInterface& db, const EntryList& rec) override
     {
-        apply_to_matching_entries(db, m_config->sum_attr(), rec, [this](const Entry& e){ m_isum += e.value(); });
+        apply_to_matching_entries(db, m_config->m_sum_attr, rec, [this](const Entry& e){ m_isum += e.value(); });
     }
 
     void append_result(CaliperMetadataAccessInterface& db, EntryList& list) override
     {
-        double total = m_config->get_total();
+        double total = m_config->m_total.to_double();
         if (m_isum && total > 0.0) {
-            list.push_back(Entry(m_config->sum_attr().derived_attr(db), Variant(m_sum)));
-            list.push_back(Entry(m_config->result_attr(db), Variant(100.0 * m_isum.to_double() / total)));
+            list.push_back(Entry(m_config->m_sum_attr.derived_attr(db), m_sum));
+            list.push_back(Entry(m_config->m_result_attr.get(db), Variant(100.0 * m_isum.to_double() / total)));
         }
     }
 
